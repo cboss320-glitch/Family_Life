@@ -1,0 +1,1773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HarvestPlan — Interactive Meal Planner</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#ecfdf5',
+                            100: '#d1fae5',
+                            200: '#a7f3d0',
+                            500: '#10b981',
+                            600: '#059669',
+                            700: '#047857',
+                            800: '#065f46',
+                            900: '#064e3b',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: #f8faf9;
+            color: #1e293b;
+        }
+        /* Custom subtle scrollbars */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* Drag-and-drop highlight states */
+        .drop-zone.drag-over {
+            background-color: #ecfdf5 !important;
+            border: 2px dashed #10b981 !important;
+            transform: scale(1.01);
+        }
+        .meal-card-dragging {
+            opacity: 0.5;
+            transform: rotate(1deg);
+        }
+        /* Smooth modal transitions */
+        .modal-backdrop {
+            transition: opacity 0.2s ease;
+        }
+        .toast-enter {
+            animation: slideUp 0.25s ease-out forwards;
+        }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(16px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* Hide scrollbar on mobile horizontal tabs */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden select-none sm:select-auto">
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-slate-200/80 px-4 py-3 flex items-center justify-between gap-3 shrink-0 z-30 shadow-xs">
+        <div class="flex items-center gap-3 min-w-0">
+            <!-- Mobile Sidebar Toggle -->
+            <button id="toggleSidebarBtn" class="lg:hidden p-2 rounded-xl text-slate-600 hover:bg-slate-100 transition" title="Meal Database">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h10"/></svg>
+            </button>
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-white shadow-sm shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+            </div>
+            <div class="truncate">
+                <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-tight truncate">HarvestPlan</h1>
+                <p class="text-[11px] text-slate-500 hidden sm:block">Weekly & Monthly Meal Planner</p>
+            </div>
+        </div>
+
+        <!-- Center View Toggle -->
+        <div class="flex items-center bg-slate-100 p-1 rounded-xl shrink-0">
+            <button id="weekViewBtn" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-emerald-700 shadow-xs">
+                Week
+            </button>
+            <button id="monthViewBtn" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900">
+                Month
+            </button>
+        </div>
+
+        <!-- Right Action Buttons -->
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button id="groceryListBtn" class="flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-xs sm:text-sm font-semibold transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+                <span class="hidden md:inline">Grocery List</span>
+            </button>
+            <button id="exportIcsBtn" class="flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                <span class="hidden sm:inline">iOS Calendar</span>
+                <span class="hidden lg:inline">(.ics)</span>
+            </button>
+            <button id="settingsBtn" class="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition" title="Backup & Settings">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Workspace Layout -->
+    <div class="flex-1 flex overflow-hidden relative">
+
+        <!-- Persistent Meal Ideas Database Sidebar / Mobile Drawer -->
+        <aside id="mealSidebar" class="fixed lg:static inset-y-0 left-0 w-[300px] sm:w-[320px] bg-white border-r border-slate-200/80 flex flex-col z-40 transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-in-out shadow-xl lg:shadow-none">
+            <!-- Sidebar Header -->
+            <div class="p-4 border-b border-slate-100 shrink-0">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <h2 class="text-sm font-bold text-slate-900">Meal Database</h2>
+                        <p id="dbCountLabel" class="text-[11px] text-slate-500">0 recipes • Drag or click to plan</p>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <button id="addNewMealBtn" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 transition shadow-xs">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+                            New Meal
+                        </button>
+                        <button id="closeSidebarBtn" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+                </div>
+                <!-- Search Input -->
+                <div class="relative">
+                    <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    <input id="dbSearchInput" type="text" placeholder="Search meals or ingredients..." class="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition">
+                </div>
+                <!-- Filter Pills -->
+                <div id="dbFilterPills" class="flex items-center gap-1.5 mt-2.5 overflow-x-auto no-scrollbar pb-0.5">
+                    <!-- Rendered dynamically -->
+                </div>
+            </div>
+
+            <!-- Meal Ideas List -->
+            <div id="mealDatabaseList" class="flex-1 overflow-y-auto p-3 space-y-2.5 bg-slate-50/40">
+                <!-- Rendered dynamically -->
+            </div>
+        </aside>
+
+        <!-- Mobile Sidebar Backdrop -->
+        <div id="sidebarBackdrop" class="fixed inset-0 bg-slate-900/30 backdrop-blur-[1px] z-30 hidden lg:hidden"></div>
+
+        <!-- Calendar Main Panel -->
+        <main class="flex-1 flex flex-col overflow-hidden bg-[#f8faf9]">
+            <!-- Calendar Toolbar -->
+            <div class="px-4 sm:px-6 py-3 bg-white/80 backdrop-blur-xs border-b border-slate-200/70 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2">
+                    <div class="flex items-center bg-slate-100 rounded-xl p-0.5">
+                        <button id="prevPeriodBtn" class="p-1.5 rounded-lg hover:bg-white text-slate-600 hover:text-slate-900 transition" title="Previous">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                        </button>
+                        <button id="nextPeriodBtn" class="p-1.5 rounded-lg hover:bg-white text-slate-600 hover:text-slate-900 transition" title="Next">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                        </button>
+                    </div>
+                    <button id="todayBtn" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition">
+                        Today
+                    </button>
+                    <h2 id="dateRangeHeader" class="text-sm sm:text-base font-bold text-slate-900 ml-1">
+                        <!-- e.g. Dec 28, 2026 – Jan 3, 2027 -->
+                    </h2>
+                </div>
+                <div class="flex items-center gap-3 text-xs text-slate-500">
+                    <span id="periodStatsBadge" class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-medium border border-emerald-200/60">
+                        0 meals planned
+                    </span>
+                </div>
+            </div>
+
+            <!-- Calendar Grid Container -->
+            <div id="calendarViewport" class="flex-1 overflow-auto p-3 sm:p-5">
+                <!-- Week View or Month View rendered dynamically here -->
+            </div>
+        </main>
+    </div>
+
+    <!-- MODAL 1: Add / Edit Meal in Database -->
+    <div id="mealFormModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] z-50 hidden items-center justify-center p-4 modal-backdrop">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden border border-slate-200">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 id="mealFormTitle" class="text-base font-bold text-slate-900">Add New Meal Idea</h3>
+                <button data-close-modal="mealFormModal" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <form id="mealForm" class="flex-1 overflow-y-auto p-5 space-y-4">
+                <input type="hidden" id="editMealId">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Meal Title *</label>
+                    <input id="mealTitleInput" type="text" required placeholder="e.g., Smoked Pork Butt Bowls with Veggies" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Primary Meal Slot</label>
+                        <select id="mealCategorySelect" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 bg-white">
+                            <option value="Breakfast">Breakfast</option>
+                            <option value="Lunch">Lunch</option>
+                            <option value="Dinner" selected>Dinner</option>
+                            <option value="Snack">Snack</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Prep / Cook Time</label>
+                        <input id="mealTimeInput" type="text" placeholder="e.g., 25 min" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Tags</label>
+                    <div id="mealTagsSelector" class="flex flex-wrap gap-1.5">
+                        <!-- Rendered dynamically -->
+                    </div>
+                </div>
+                <!-- Structured Ingredients Section -->
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="block text-xs font-semibold text-slate-700">Ingredients</label>
+                        <button type="button" id="addIngredientRowBtn" class="text-xs font-semibold text-emerald-600 hover:text-emerald-700 flex items-center gap-1">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+                            Add Ingredient
+                        </button>
+                    </div>
+                    <div id="ingredientRowsContainer" class="space-y-2">
+                        <!-- Dynamic rows: qty/unit + name -->
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Notes / Prep Instructions</label>
+                    <textarea id="mealNotesInput" rows="3" placeholder="Optional cooking notes, seasoning, or macros..." class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 resize-none"></textarea>
+                </div>
+            </form>
+            <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50 flex items-center justify-between">
+                <button type="button" id="deleteMealFromDbBtn" class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 hidden transition">
+                    Delete Meal
+                </button>
+                <div class="flex items-center gap-2 ml-auto">
+                    <button type="button" data-close-modal="mealFormModal" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70 transition">Cancel</button>
+                    <button type="submit" form="mealForm" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition">Save Meal</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: Quick Schedule / Meal Details Modal -->
+    <div id="scheduleModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] z-50 hidden items-center justify-center p-4 modal-backdrop">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden border border-slate-200">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3">
+                <div>
+                    <span id="schedModalCategory" class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 mb-1">Dinner</span>
+                    <h3 id="schedModalTitle" class="text-base font-bold text-slate-900 leading-snug">Meal Title</h3>
+                    <p id="schedModalMeta" class="text-xs text-slate-500 mt-0.5"></p>
+                </div>
+                <button data-close-modal="scheduleModal" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-5 space-y-4">
+                <input type="hidden" id="schedMealId">
+                <input type="hidden" id="schedEntryId">
+                <!-- Schedule Controls -->
+                <div class="bg-emerald-50/60 border border-emerald-200/70 rounded-xl p-3.5 space-y-3">
+                    <p class="text-xs font-bold text-emerald-900" id="schedActionLabel">Schedule onto Calendar</p>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Date</label>
+                            <input id="schedDateInput" type="date" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Meal Slot</label>
+                            <select id="schedSlotSelect" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
+                                <option value="Breakfast">Breakfast</option>
+                                <option value="Lunch">Lunch</option>
+                                <option value="Dinner">Dinner</option>
+                                <option value="Snack">Snack</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <!-- Ingredients Preview -->
+                <div>
+                    <h4 class="text-xs font-bold text-slate-800 mb-2">Ingredients</h4>
+                    <ul id="schedIngredientsList" class="space-y-1 text-xs text-slate-600 bg-slate-50 rounded-xl p-3 border border-slate-100">
+                        <!-- Rendered dynamically -->
+                    </ul>
+                </div>
+                <!-- Notes Preview -->
+                <div id="schedNotesSection">
+                    <h4 class="text-xs font-bold text-slate-800 mb-1">Notes</h4>
+                    <p id="schedNotesText" class="text-xs text-slate-600 leading-relaxed bg-slate-50 rounded-xl p-3 border border-slate-100"></p>
+                </div>
+                <!-- Database quick actions (when viewing from DB) -->
+                <div id="schedDbActions" class="flex items-center gap-2 pt-1">
+                    <button type="button" id="schedEditRecipeBtn" class="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">Edit Recipe</button>
+                    <button type="button" id="schedDuplicateBtn" class="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">Duplicate</button>
+                </div>
+            </div>
+            <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-2">
+                <button type="button" id="schedRemoveBtn" class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 hidden transition">
+                    Remove from Day
+                </button>
+                <div class="flex items-center gap-2 ml-auto">
+                    <button type="button" data-close-modal="scheduleModal" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70 transition">Close</button>
+                    <button type="button" id="schedSaveBtn" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition">Add to Calendar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 3: Pick a Meal for a Specific Calendar Slot -->
+    <div id="slotPickerModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] z-50 hidden items-center justify-center p-4 modal-backdrop">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[85vh] flex flex-col overflow-hidden border border-slate-200">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-bold text-slate-900">Assign a Meal</h3>
+                    <p id="slotPickerSubtitle" class="text-xs text-slate-500 mt-0.5"></p>
+                </div>
+                <button data-close-modal="slotPickerModal" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="p-4 border-b border-slate-100">
+                <input id="slotPickerSearch" type="text" placeholder="Search saved meals..." class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
+            </div>
+            <div id="slotPickerList" class="flex-1 overflow-y-auto p-3 space-y-2">
+                <!-- Rendered dynamically -->
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 4: Grocery List Generator -->
+    <div id="groceryModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] z-50 hidden items-center justify-center p-4 modal-backdrop">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden border border-slate-200">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-bold text-slate-900">Grocery List Generator</h3>
+                    <p id="groceryDateRangeLabel" class="text-xs text-slate-500 mt-0.5">Aggregated ingredients from planned meals</p>
+                </div>
+                <button data-close-modal="groceryModal" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="px-5 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2">
+                <select id="groceryScopeSelect" class="px-3 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
+                    <option value="week">Current Week</option>
+                    <option value="month">Current Month</option>
+                    <option value="all">All Scheduled Meals</option>
+                </select>
+                <div class="flex items-center gap-2">
+                    <button id="uncheckAllGroceryBtn" class="text-xs font-medium text-slate-500 hover:text-slate-800 transition">Clear checks</button>
+                    <button id="copyGroceryBtn" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 transition">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                        Copy List
+                    </button>
+                </div>
+            </div>
+            <div id="groceryListContent" class="flex-1 overflow-y-auto p-5 space-y-2">
+                <!-- Rendered dynamically -->
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 5: iOS Calendar (.ics) Export -->
+    <div id="exportIcsModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] z-50 hidden items-center justify-center p-4 modal-backdrop">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    </div>
+                    <h3 class="text-base font-bold text-slate-900">Export to iOS Calendar</h3>
+                </div>
+                <button data-close-modal="exportIcsModal" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="p-5 space-y-4">
+                <p class="text-xs text-slate-600 leading-relaxed">
+                    Download a standards-compliant <strong>.ics</strong> calendar file compatible with Apple Calendar on iPhone, iPad, and Mac. Each meal includes its full ingredient list and prep notes inside the event description.
+                </p>
+                <div class="space-y-2">
+                    <label class="flex items-center justify-between p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-emerald-50/40 transition">
+                        <div class="flex items-center gap-2.5">
+                            <input type="radio" name="icsScope" value="week" checked class="text-emerald-600 focus:ring-emerald-500">
+                            <div>
+                                <p class="text-xs font-bold text-slate-800">Current Week</p>
+                                <p id="icsWeekHint" class="text-[11px] text-slate-500"></p>
+                            </div>
+                        </div>
+                        <span id="icsWeekCount" class="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">0 meals</span>
+                    </label>
+                    <label class="flex items-center justify-between p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-emerald-50/40 transition">
+                        <div class="flex items-center gap-2.5">
+                            <input type="radio" name="icsScope" value="month" class="text-emerald-600 focus:ring-emerald-500">
+                            <div>
+                                <p class="text-xs font-bold text-slate-800">Current Month</p>
+                                <p id="icsMonthHint" class="text-[11px] text-slate-500"></p>
+                            </div>
+                        </div>
+                        <span id="icsMonthCount" class="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">0 meals</span>
+                    </label>
+                    <label class="flex items-center justify-between p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-emerald-50/40 transition">
+                        <div class="flex items-center gap-2.5">
+                            <input type="radio" name="icsScope" value="all" class="text-emerald-600 focus:ring-emerald-500">
+                            <div>
+                                <p class="text-xs font-bold text-slate-800">All Scheduled Meals</p>
+                                <p class="text-[11px] text-slate-500">Entire calendar history & upcoming plans</p>
+                            </div>
+                        </div>
+                        <span id="icsAllCount" class="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">0 meals</span>
+                    </label>
+                </div>
+                <div class="bg-slate-50 rounded-xl p-3 border border-slate-100 text-[11px] text-slate-500 space-y-1">
+                    <p class="font-semibold text-slate-700">Default Meal Times:</p>
+                    <p>Breakfast 8:00 AM • Lunch 12:30 PM • Snack 3:30 PM • Dinner 6:00 PM</p>
+                </div>
+            </div>
+            <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2">
+                <button data-close-modal="exportIcsModal" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70 transition">Cancel</button>
+                <button id="downloadIcsConfirmBtn" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm flex items-center gap-1.5 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    Download .ics File
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 6: Backup & Settings -->
+    <div id="settingsModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] z-50 hidden items-center justify-center p-4 modal-backdrop">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden border border-slate-200">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 class="text-base font-bold text-slate-900">Backup & Data</h3>
+                <button data-close-modal="settingsModal" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="p-5 space-y-3">
+                <p class="text-xs text-slate-600">All meals, calendar plans, and grocery checks are automatically saved in your browser's local storage.</p>
+                <button id="exportJsonBtn" class="w-full px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-2 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    Export Backup (JSON)
+                </button>
+                <label class="w-full px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                    Import Backup (JSON)
+                    <input id="importJsonInput" type="file" accept=".json" class="hidden">
+                </label>
+                <div class="pt-3 border-t border-slate-100">
+                    <button id="resetDemoDataBtn" class="w-full px-4 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 transition">
+                        Reset to Starter Meals
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        // ==========================================
+        // CONSTANTS & STARTER DATA
+        // ==========================================
+        const STORAGE_KEY = 'harvestplan_meal_planner_v1';
+        const MEAL_SLOTS = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
+        const ALL_TAGS = ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'High-Protein', 'Dairy-Free', 'Smoker/BBQ', 'Quick Prep', 'High-Fiber'];
+
+        const SLOT_TIMES = {
+            Breakfast: { startHour: 8, startMin: 0, endHour: 8, endMin: 45 },
+            Lunch:     { startHour: 12, startMin: 30, endHour: 13, endMin: 15 },
+            Snack:     { startHour: 15, startMin: 30, endHour: 16, endMin: 0 },
+            Dinner:    { startHour: 18, startMin: 0, endHour: 19, endMin: 0 }
+        };
+
+        const SLOT_STYLES = {
+            Breakfast: { badge: 'bg-amber-100 text-amber-800 border-amber-200', dot: 'bg-amber-500', card: 'border-l-amber-400' },
+            Lunch:     { badge: 'bg-sky-100 text-sky-800 border-sky-200', dot: 'bg-sky-500', card: 'border-l-sky-400' },
+            Dinner:    { badge: 'bg-emerald-100 text-emerald-800 border-emerald-200', dot: 'bg-emerald-500', card: 'border-l-emerald-500' },
+            Snack:     { badge: 'bg-purple-100 text-purple-800 border-purple-200', dot: 'bg-purple-500', card: 'border-l-purple-400' }
+        };
+
+        function getStarterMeals() {
+            return [
+                {
+                    id: 'meal_1',
+                    title: 'Smoked Pork Butt Bowls with Veggies',
+                    category: 'Dinner',
+                    prepTime: '20 min (reheat/assemble)',
+                    tags: ['Dinner', 'High-Protein', 'Dairy-Free', 'Smoker/BBQ', 'High-Fiber'],
+                    timesUsed: 4,
+                    lastUsed: formatDateISO(offsetDate(new Date(), -2)),
+                    ingredients: [
+                        { qty: '1.5 lb', name: 'smoked pork butt, pulled' },
+                        { qty: '2 cups', name: 'brown rice or quinoa, cooked' },
+                        { qty: '2 cups', name: 'roasted bell peppers & zucchini' },
+                        { qty: '1 can', name: 'black beans, rinsed' },
+                        { qty: '1', name: 'avocado, sliced' }
+                    ],
+                    notes: 'Top with fresh cilantro, lime juice, and dairy-free tangy BBQ drizzle.'
+                },
+                {
+                    id: 'meal_2',
+                    title: 'Grilled Top Sirloin & Roasted Broccoli',
+                    category: 'Dinner',
+                    prepTime: '25 min',
+                    tags: ['Dinner', 'High-Protein', 'Dairy-Free', 'High-Fiber'],
+                    timesUsed: 3,
+                    lastUsed: formatDateISO(offsetDate(new Date(), -5)),
+                    ingredients: [
+                        { qty: '1.5 lb', name: 'top sirloin steak' },
+                        { qty: '1 large head', name: 'broccoli florets' },
+                        { qty: '2 tbsp', name: 'olive oil' },
+                        { qty: '2 tsp', name: 'garlic powder' },
+                        { qty: '1 lb', name: 'baby potatoes, halved' }
+                    ],
+                    notes: 'Grill sirloin to medium-rare and rest 5 minutes before slicing against the grain.'
+                },
+                {
+                    id: 'meal_3',
+                    title: 'Turkey & Avocado Lettuce Wraps',
+                    category: 'Lunch',
+                    prepTime: '10 min',
+                    tags: ['Lunch', 'High-Protein', 'Dairy-Free', 'Quick Prep'],
+                    timesUsed: 5,
+                    lastUsed: formatDateISO(offsetDate(new Date(), -1)),
+                    ingredients: [
+                        { qty: '8 oz', name: 'sliced roasted turkey breast' },
+                        { qty: '1 head', name: 'butter lettuce leaves' },
+                        { qty: '1', name: 'avocado, sliced' },
+                        { qty: '1/2 cup', name: 'shredded carrots' },
+                        { qty: '2 tbsp', name: 'spicy brown mustard' }
+                    ],
+                    notes: 'Great for quick work lunches. Add cucumber spears on the side for crunch.'
+                },
+                {
+                    id: 'meal_4',
+                    title: 'High-Protein Berry Oat Bowl',
+                    category: 'Breakfast',
+                    prepTime: '10 min',
+                    tags: ['Breakfast', 'High-Protein', 'Dairy-Free', 'High-Fiber', 'Quick Prep'],
+                    timesUsed: 6,
+                    lastUsed: formatDateISO(new Date()),
+                    ingredients: [
+                        { qty: '1 cup', name: 'rolled oats' },
+                        { qty: '1 scoop', name: 'dairy-free vanilla protein powder' },
+                        { qty: '1 cup', name: 'mixed berries' },
+                        { qty: '1 tbsp', name: 'chia seeds' },
+                        { qty: '1.5 cups', name: 'unsweetened almond milk' }
+                    ],
+                    notes: 'Cook oats in almond milk, stir in protein powder off the heat, and top with berries and chia.'
+                },
+                {
+                    id: 'meal_5',
+                    title: 'Sheet Pan Chicken Fajitas',
+                    category: 'Dinner',
+                    prepTime: '30 min',
+                    tags: ['Dinner', 'High-Protein', 'Dairy-Free', 'High-Fiber'],
+                    timesUsed: 2,
+                    lastUsed: formatDateISO(offsetDate(new Date(), -6)),
+                    ingredients: [
+                        { qty: '1.5 lb', name: 'chicken breast, sliced' },
+                        { qty: '3', name: 'bell peppers, sliced' },
+                        { qty: '1 large', name: 'red onion, sliced' },
+                        { qty: '2 tbsp', name: 'fajita seasoning' },
+                        { qty: '8', name: 'corn tortillas' }
+                    ],
+                    notes: 'Bake at 425°F for 20-22 minutes. Serve with salsa and lime wedges.'
+                },
+                {
+                    id: 'meal_6',
+                    title: 'Smoked Ribs & Apple Cider Slaw',
+                    category: 'Dinner',
+                    prepTime: '45 min (active)',
+                    tags: ['Dinner', 'High-Protein', 'Dairy-Free', 'Smoker/BBQ'],
+                    timesUsed: 2,
+                    lastUsed: formatDateISO(offsetDate(new Date(), -10)),
+                    ingredients: [
+                        { qty: '1 rack', name: 'pork spare ribs' },
+                        { qty: '1 bag', name: 'shredded coleslaw mix' },
+                        { qty: '3 tbsp', name: 'apple cider vinegar' },
+                        { qty: '1 tbsp', name: 'honey' },
+                        { qty: '2 tbsp', name: 'BBQ dry rub' }
+                    ],
+                    notes: 'No-mayo vinegar slaw keeps everything bright, crunchy, and dairy-free.'
+                },
+                {
+                    id: 'meal_7',
+                    title: 'Dairy-Free Chicken Noodle Soup',
+                    category: 'Lunch',
+                    prepTime: '35 min',
+                    tags: ['Lunch', 'High-Protein', 'Dairy-Free', 'High-Fiber'],
+                    timesUsed: 3,
+                    lastUsed: formatDateISO(offsetDate(new Date(), -4)),
+                    ingredients: [
+                        { qty: '1 lb', name: 'shredded chicken breast' },
+                        { qty: '6 cups', name: 'chicken bone broth' },
+                        { qty: '3', name: 'carrots, diced' },
+                        { qty: '3 stalks', name: 'celery, diced' },
+                        { qty: '4 oz', name: 'whole wheat egg noodles' }
+                    ],
+                    notes: 'Simmer veggies until tender before adding noodles so they stay firm.'
+                },
+                {
+                    id: 'meal_8',
+                    title: 'Egg White & Veggie Scramble',
+                    category: 'Breakfast',
+                    prepTime: '12 min',
+                    tags: ['Breakfast', 'High-Protein', 'Dairy-Free', 'Quick Prep'],
+                    timesUsed: 4,
+                    lastUsed: formatDateISO(offsetDate(new Date(), -3)),
+                    ingredients: [
+                        { qty: '1 cup', name: 'liquid egg whites' },
+                        { qty: '2', name: 'whole eggs' },
+                        { qty: '2 cups', name: 'fresh baby spinach' },
+                        { qty: '1/2 cup', name: 'diced cherry tomatoes' },
+                        { qty: '2 slices', name: 'sourdough toast' }
+                    ],
+                    notes: 'Lightly spray skillet with avocado oil. Season with black pepper and smoked paprika.'
+                }
+            ];
+        }
+
+        function getStarterSchedule() {
+            const today = new Date();
+            const ws = getWeekStart(today);
+            const d = (offset) => formatDateISO(offsetDate(ws, offset));
+            return [
+                { id: 'sch_1', date: d(1), slot: 'Breakfast', mealId: 'meal_4' },
+                { id: 'sch_2', date: d(1), slot: 'Lunch', mealId: 'meal_3' },
+                { id: 'sch_3', date: d(1), slot: 'Dinner', mealId: 'meal_1' },
+                { id: 'sch_4', date: d(2), slot: 'Breakfast', mealId: 'meal_8' },
+                { id: 'sch_5', date: d(2), slot: 'Dinner', mealId: 'meal_2' },
+                { id: 'sch_6', date: d(3), slot: 'Lunch', mealId: 'meal_7' },
+                { id: 'sch_7', date: d(3), slot: 'Dinner', mealId: 'meal_5' },
+                { id: 'sch_8', date: d(5), slot: 'Dinner', mealId: 'meal_6' }
+            ];
+        }
+
+        // ==========================================
+        // STATE MANAGEMENT
+        // ==========================================
+        let state = {
+            viewMode: 'week', // 'week' | 'month'
+            currentDate: formatDateISO(new Date()),
+            selectedFilter: 'All',
+            searchQuery: '',
+            meals: [],
+            schedule: [], // { id, date, slot, mealId }
+            checkedGroceries: {}, // { normalizedIngredientName: true }
+            activeSlotPicker: null // { date, slot }
+        };
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    state.meals = Array.isArray(parsed.meals) ? parsed.meals : getStarterMeals();
+                    state.schedule = Array.isArray(parsed.schedule) ? parsed.schedule : getStarterSchedule();
+                    state.checkedGroceries = parsed.checkedGroceries || {};
+                    if (parsed.viewMode) state.viewMode = parsed.viewMode;
+                } else {
+                    state.meals = getStarterMeals();
+                    state.schedule = getStarterSchedule();
+                    saveState();
+                }
+            } catch (e) {
+                console.error('Error loading state:', e);
+                state.meals = getStarterMeals();
+                state.schedule = getStarterSchedule();
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                    viewMode: state.viewMode,
+                    meals: state.meals,
+                    schedule: state.schedule,
+                    checkedGroceries: state.checkedGroceries
+                }));
+            } catch (e) {
+                console.error('Error saving state:', e);
+            }
+        }
+
+        // ==========================================
+        // DATE HELPERS
+        // ==========================================
+        function parseDateISO(iso) {
+            const [y, m, d] = iso.split('-').map(Number);
+            return new Date(y, m - 1, d);
+        }
+
+        function formatDateISO(date) {
+            const y = date.getFullYear();
+            const m = String(date.getMonth() + 1).padStart(2, '0');
+            const d = String(date.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function offsetDate(date, days) {
+            const copy = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+            copy.setDate(copy.getDate() + days);
+            return copy;
+        }
+
+        function getWeekStart(date) {
+            const copy = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+            const day = copy.getDay(); // 0 = Sun
+            copy.setDate(copy.getDate() - day);
+            return copy;
+        }
+
+        function formatShortDate(iso) {
+            if (!iso) return 'Never';
+            const dt = parseDateISO(iso);
+            return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        }
+
+        function getWeekDates(baseDateISO) {
+            const start = getWeekStart(parseDateISO(baseDateISO));
+            return Array.from({ length: 7 }, (_, i) => offsetDate(start, i));
+        }
+
+        function getMonthDates(baseDateISO) {
+            const base = parseDateISO(baseDateISO);
+            const firstOfMonth = new Date(base.getFullYear(), base.getMonth(), 1);
+            const start = getWeekStart(firstOfMonth);
+            const dates = [];
+            for (let i = 0; i < 42; i++) {
+                dates.push(offsetDate(start, i));
+            }
+            return { dates, monthIndex: base.getMonth(), year: base.getFullYear() };
+        }
+
+        function isToday(date) {
+            const t = new Date();
+            return date.getDate() === t.getDate() &&
+                   date.getMonth() === t.getMonth() &&
+                   date.getFullYear() === t.getFullYear();
+        }
+
+        // ==========================================
+        // TOAST & MODAL UTILITIES
+        // ==========================================
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const bg = type === 'success' ? 'bg-slate-900 text-white' :
+                       type === 'info' ? 'bg-emerald-700 text-white' :
+                       'bg-rose-600 text-white';
+            toast.className = `toast-enter pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 ${bg}`;
+            toast.innerHTML = `
+                <svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                <span>${escapeHtml(message)}</span>
+            `;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.2s ease';
+                setTimeout(() => toast.remove(), 220);
+            }, 2600);
+        }
+
+        function openModal(id) {
+            const el = document.getElementById(id);
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+        }
+
+        function closeModal(id) {
+            const el = document.getElementById(id);
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str).replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[m]);
+        }
+
+        // ==========================================
+        // CORE RENDERING
+        // ==========================================
+        function renderAll() {
+            renderViewToggle();
+            renderFilterPills();
+            renderMealDatabase();
+            renderCalendar();
+        }
+
+        function renderViewToggle() {
+            const wBtn = document.getElementById('weekViewBtn');
+            const mBtn = document.getElementById('monthViewBtn');
+            if (state.viewMode === 'week') {
+                wBtn.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-emerald-700 shadow-xs';
+                mBtn.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900';
+            } else {
+                mBtn.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-emerald-700 shadow-xs';
+                wBtn.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900';
+            }
+        }
+
+        function renderFilterPills() {
+            const filters = ['All', 'Breakfast', 'Lunch', 'Dinner', 'High-Protein', 'Dairy-Free', 'Smoker/BBQ', 'Quick Prep', 'High-Fiber'];
+            const container = document.getElementById('dbFilterPills');
+            container.innerHTML = filters.map(tag => {
+                const active = state.selectedFilter === tag;
+                return `<button data-filter="${escapeHtml(tag)}" class="px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition ${
+                    active
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }">${escapeHtml(tag)}</button>`;
+            }).join('');
+
+            container.querySelectorAll('button').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.selectedFilter = btn.dataset.filter;
+                    renderFilterPills();
+                    renderMealDatabase();
+                });
+            });
+        }
+
+        function getFilteredMeals(query = state.searchQuery, filter = state.selectedFilter) {
+            const q = query.trim().toLowerCase();
+            return state.meals.filter(meal => {
+                const matchFilter = filter === 'All' || meal.category === filter || (meal.tags || []).includes(filter);
+                if (!matchFilter) return false;
+                if (!q) return true;
+                const inTitle = meal.title.toLowerCase().includes(q);
+                const inIngredients = (meal.ingredients || []).some(i => i.name.toLowerCase().includes(q));
+                const inTags = (meal.tags || []).some(t => t.toLowerCase().includes(q));
+                return inTitle || inIngredients || inTags;
+            });
+        }
+
+        function renderMealDatabase() {
+            const list = document.getElementById('mealDatabaseList');
+            const filtered = getFilteredMeals();
+            document.getElementById('dbCountLabel').textContent = `${filtered.length} of ${state.meals.length} recipes • Drag or click`;
+
+            if (filtered.length === 0) {
+                list.innerHTML = `
+                    <div class="text-center py-10 px-4">
+                        <p class="text-xs font-semibold text-slate-500">No meals match your search.</p>
+                        <button id="emptyClearFilter" class="mt-2 text-xs text-emerald-600 font-semibold hover:underline">Clear filters</button>
+                    </div>
+                `;
+                document.getElementById('emptyClearFilter')?.addEventListener('click', () => {
+                    state.searchQuery = '';
+                    state.selectedFilter = 'All';
+                    document.getElementById('dbSearchInput').value = '';
+                    renderFilterPills();
+                    renderMealDatabase();
+                });
+                return;
+            }
+
+            list.innerHTML = filtered.map(meal => {
+                const style = SLOT_STYLES[meal.category] || SLOT_STYLES.Dinner;
+                return `
+                    <div draggable="true" data-meal-id="${meal.id}" class="meal-db-card group bg-white rounded-xl p-3 border border-slate-200/80 border-l-4 ${style.card} shadow-2xs hover:shadow-sm hover:border-emerald-300 cursor-grab active:cursor-grabbing transition">
+                        <div class="flex items-start justify-between gap-2">
+                            <h3 class="text-xs font-bold text-slate-800 group-hover:text-emerald-700 leading-snug transition">${escapeHtml(meal.title)}</h3>
+                            <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 ${style.badge}">${escapeHtml(meal.category)}</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1 mt-2">
+                            ${(meal.tags || []).slice(0, 3).filter(t => t !== meal.category).map(t =>
+                                `<span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${escapeHtml(t)}</span>`
+                            ).join('')}
+                        </div>
+                        <div class="flex items-center justify-between mt-2.5 pt-2 border-t border-slate-100 text-[10px] text-slate-500">
+                            <span>${(meal.ingredients || []).length} ingredients</span>
+                            <span title="Times used & last scheduled">Used ${meal.timesUsed || 0}× • ${formatShortDate(meal.lastUsed)}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // Attach Drag & Click events
+            list.querySelectorAll('.meal-db-card').forEach(card => {
+                card.addEventListener('dragstart', e => {
+                    e.dataTransfer.setData('text/plain', JSON.stringify({ type: 'db_meal', mealId: card.dataset.mealId }));
+                    card.classList.add('meal-card-dragging');
+                });
+                card.addEventListener('dragend', () => {
+                    card.classList.remove('meal-card-dragging');
+                });
+                card.addEventListener('click', () => {
+                    openScheduleModalForDbMeal(card.dataset.mealId);
+                });
+            });
+        }
+
+        function renderCalendar() {
+            const viewport = document.getElementById('calendarViewport');
+            const header = document.getElementById('dateRangeHeader');
+            const statsBadge = document.getElementById('periodStatsBadge');
+
+            if (state.viewMode === 'week') {
+                const dates = getWeekDates(state.currentDate);
+                const startStr = dates[0].toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                const endStr = dates[6].toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+                header.textContent = `${startStr} – ${endStr}`;
+
+                const isoSet = new Set(dates.map(formatDateISO));
+                const count = state.schedule.filter(s => isoSet.has(s.date)).length;
+                statsBadge.textContent = `${count} meal${count === 1 ? '' : 's'} this week`;
+
+                viewport.innerHTML = renderWeekGridHTML(dates);
+            } else {
+                const { dates, monthIndex, year } = getMonthDates(state.currentDate);
+                const monthDate = new Date(year, monthIndex, 1);
+                header.textContent = monthDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+                const count = state.schedule.filter(s => {
+                    const dt = parseDateISO(s.date);
+                    return dt.getMonth() === monthIndex && dt.getFullYear() === year;
+                }).length;
+                statsBadge.textContent = `${count} meal${count === 1 ? '' : 's'} this month`;
+
+                viewport.innerHTML = renderMonthGridHTML(dates, monthIndex);
+            }
+
+            bindCalendarInteractions();
+        }
+
+        function renderWeekGridHTML(dates) {
+            return `
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 min-w-0">
+                    ${dates.map(date => {
+                        const iso = formatDateISO(date);
+                        const today = isToday(date);
+                        const dayName = date.toLocaleDateString('en-US', { weekday: 'short' });
+                        const dayNum = date.getDate();
+
+                        return `
+                            <div class="bg-white rounded-2xl border ${today ? 'border-emerald-400 ring-2 ring-emerald-500/15' : 'border-slate-200/80'} flex flex-col overflow-hidden shadow-2xs min-h-[340px]">
+                                <!-- Day Header -->
+                                <div class="px-3 py-2.5 border-b ${today ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50/70 border-slate-100'} flex items-center justify-between">
+                                    <span class="text-xs font-bold uppercase tracking-wider ${today ? 'text-emerald-700' : 'text-slate-500'}">${dayName}</span>
+                                    <span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${today ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-800'}">${dayNum}</span>
+                                </div>
+                                <!-- Meal Slots -->
+                                <div class="flex-1 p-2 space-y-2">
+                                    ${MEAL_SLOTS.map(slot => {
+                                        const entries = state.schedule.filter(s => s.date === iso && s.slot === slot);
+                                        const style = SLOT_STYLES[slot];
+                                        return `
+                                            <div class="drop-zone rounded-xl p-1.5 border border-dashed border-slate-200/80 bg-slate-50/40 min-h-[62px] transition" data-date="${iso}" data-slot="${slot}">
+                                                <div class="flex items-center justify-between mb-1 px-0.5">
+                                                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                                                        <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>
+                                                        ${slot}
+                                                    </span>
+                                                    <button data-add-slot="${iso}|${slot}" class="text-slate-400 hover:text-emerald-600 transition p-0.5 rounded" title="Add ${slot}">
+                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+                                                    </button>
+                                                </div>
+                                                <div class="space-y-1">
+                                                    ${entries.map(entry => {
+                                                        const meal = state.meals.find(m => m.id === entry.mealId);
+                                                        if (!meal) return '';
+                                                        return `
+                                                            <div draggable="true" data-entry-id="${entry.id}" class="scheduled-chip bg-white rounded-lg p-1.5 border border-slate-200 border-l-2 ${style.card} shadow-2xs hover:shadow-xs cursor-pointer transition">
+                                                                <p class="text-[11px] font-semibold text-slate-800 leading-tight line-clamp-2">${escapeHtml(meal.title)}</p>
+                                                            </div>
+                                                        `;
+                                                    }).join('')}
+                                                </div>
+                                            </div>
+                                        `;
+                                    }).join('')}
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+        }
+
+        function renderMonthGridHTML(dates, currentMonthIndex) {
+            const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+            return `
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden min-w-[640px]">
+                    <div class="grid grid-cols-7 border-b border-slate-200 bg-slate-50">
+                        ${weekdays.map(d => `<div class="py-2 text-center text-[11px] font-bold uppercase tracking-wider text-slate-500">${d}</div>`).join('')}
+                    </div>
+                    <div class="grid grid-cols-7 divide-x divide-y divide-slate-100">
+                        ${dates.map(date => {
+                            const iso = formatDateISO(date);
+                            const inMonth = date.getMonth() === currentMonthIndex;
+                            const today = isToday(date);
+                            const dayEntries = state.schedule.filter(s => s.date === iso)
+                                .sort((a, b) => MEAL_SLOTS.indexOf(a.slot) - MEAL_SLOTS.indexOf(b.slot));
+
+                            return `
+                                <div class="drop-zone min-h-[115px] p-1.5 flex flex-col transition ${inMonth ? 'bg-white' : 'bg-slate-50/70'}" data-date="${iso}" data-slot="Dinner">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <span class="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold ${
+                                            today ? 'bg-emerald-600 text-white' : inMonth ? 'text-slate-800' : 'text-slate-400'
+                                        }">${date.getDate()}</span>
+                                        <button data-add-slot="${iso}|Dinner" class="text-slate-300 hover:text-emerald-600 transition p-0.5" title="Add meal">
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+                                        </button>
+                                    </div>
+                                    <div class="space-y-1 flex-1 overflow-y-auto max-h-[84px]">
+                                        ${dayEntries.map(entry => {
+                                            const meal = state.meals.find(m => m.id === entry.mealId);
+                                            if (!meal) return '';
+                                            const style = SLOT_STYLES[entry.slot] || SLOT_STYLES.Dinner;
+                                            return `
+                                                <div draggable="true" data-entry-id="${entry.id}" class="scheduled-chip px-1.5 py-0.5 rounded text-[10px] font-semibold truncate cursor-pointer border ${style.badge} hover:opacity-85 transition" title="${escapeHtml(entry.slot + ': ' + meal.title)}">
+                                                    <span class="opacity-70">${entry.slot[0]}:</span> ${escapeHtml(meal.title)}
+                                                </div>
+                                            `;
+                                        }).join('')}
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function bindCalendarInteractions() {
+            // Drop Zones
+            document.querySelectorAll('.drop-zone').forEach(zone => {
+                zone.addEventListener('dragover', e => {
+                    e.preventDefault();
+                    zone.classList.add('drag-over');
+                });
+                zone.addEventListener('dragleave', () => {
+                    zone.classList.remove('drag-over');
+                });
+                zone.addEventListener('drop', e => {
+                    e.preventDefault();
+                    zone.classList.remove('drag-over');
+                    const date = zone.dataset.date;
+                    const slot = zone.dataset.slot || 'Dinner';
+                    try {
+                        const data = JSON.parse(e.dataTransfer.getData('text/plain'));
+                        if (data.type === 'db_meal') {
+                            scheduleMeal(data.mealId, date, slot);
+                        } else if (data.type === 'scheduled_entry') {
+                            moveScheduledEntry(data.entryId, date, slot);
+                        }
+                    } catch (err) {
+                        console.error('Drop error', err);
+                    }
+                });
+            });
+
+            // Scheduled Meal Chips (Click to edit/remove, Drag to move)
+            document.querySelectorAll('.scheduled-chip').forEach(chip => {
+                chip.addEventListener('dragstart', e => {
+                    e.stopPropagation();
+                    e.dataTransfer.setData('text/plain', JSON.stringify({ type: 'scheduled_entry', entryId: chip.dataset.entryId }));
+                });
+                chip.addEventListener('click', e => {
+                    e.stopPropagation();
+                    openScheduleModalForEntry(chip.dataset.entryId);
+                });
+            });
+
+            // "+" Add Buttons inside slots
+            document.querySelectorAll('[data-add-slot]').forEach(btn => {
+                btn.addEventListener('click', e => {
+                    e.stopPropagation();
+                    const [date, slot] = btn.dataset.addSlot.split('|');
+                    openSlotPicker(date, slot);
+                });
+            });
+        }
+
+        // ==========================================
+        // SCHEDULING ACTIONS
+        // ==========================================
+        function scheduleMeal(mealId, date, slot) {
+            const meal = state.meals.find(m => m.id === mealId);
+            if (!meal) return;
+            const entry = {
+                id: 'sch_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                date,
+                slot,
+                mealId
+            };
+            state.schedule.push(entry);
+            meal.timesUsed = (meal.timesUsed || 0) + 1;
+            meal.lastUsed = date;
+            saveState();
+            renderMealDatabase();
+            renderCalendar();
+            showToast(`Added "${meal.title}" to ${slot} on ${formatShortDate(date)}`);
+        }
+
+        function moveScheduledEntry(entryId, newDate, newSlot) {
+            const entry = state.schedule.find(s => s.id === entryId);
+            if (!entry) return;
+            entry.date = newDate;
+            entry.slot = newSlot;
+            const meal = state.meals.find(m => m.id === entry.mealId);
+            if (meal) meal.lastUsed = newDate;
+            saveState();
+            renderCalendar();
+            renderMealDatabase();
+            showToast(`Moved meal to ${newSlot} on ${formatShortDate(newDate)}`);
+        }
+
+        function removeScheduledEntry(entryId) {
+            state.schedule = state.schedule.filter(s => s.id !== entryId);
+            saveState();
+            renderCalendar();
+            showToast('Removed meal from calendar', 'info');
+        }
+
+        // ==========================================
+        // MODALS LOGIC
+        // ==========================================
+        function openScheduleModalForDbMeal(mealId) {
+            const meal = state.meals.find(m => m.id === mealId);
+            if (!meal) return;
+            document.getElementById('schedMealId').value = meal.id;
+            document.getElementById('schedEntryId').value = '';
+            document.getElementById('schedModalCategory').textContent = meal.category;
+            document.getElementById('schedModalTitle').textContent = meal.title;
+            document.getElementById('schedModalMeta').textContent = `${meal.prepTime ? meal.prepTime + ' • ' : ''}Used ${meal.timesUsed || 0}× • Last used ${formatShortDate(meal.lastUsed)}`;
+            document.getElementById('schedActionLabel').textContent = 'Schedule onto Calendar';
+            document.getElementById('schedDateInput').value = state.currentDate;
+            document.getElementById('schedSlotSelect').value = meal.category || 'Dinner';
+            document.getElementById('schedSaveBtn').textContent = 'Add to Calendar';
+            document.getElementById('schedRemoveBtn').classList.add('hidden');
+            document.getElementById('schedDbActions').classList.remove('hidden');
+
+            renderScheduleModalDetails(meal);
+            openModal('scheduleModal');
+        }
+
+        function openScheduleModalForEntry(entryId) {
+            const entry = state.schedule.find(s => s.id === entryId);
+            if (!entry) return;
+            const meal = state.meals.find(m => m.id === entry.mealId);
+            if (!meal) return;
+            document.getElementById('schedMealId').value = meal.id;
+            document.getElementById('schedEntryId').value = entry.id;
+            document.getElementById('schedModalCategory').textContent = entry.slot;
+            document.getElementById('schedModalTitle').textContent = meal.title;
+            document.getElementById('schedModalMeta').textContent = `Scheduled for ${formatShortDate(entry.date)} (${entry.slot})`;
+            document.getElementById('schedActionLabel').textContent = 'Move / Update Slot';
+            document.getElementById('schedDateInput').value = entry.date;
+            document.getElementById('schedSlotSelect').value = entry.slot;
+            document.getElementById('schedSaveBtn').textContent = 'Update Slot';
+            document.getElementById('schedRemoveBtn').classList.remove('hidden');
+            document.getElementById('schedDbActions').classList.remove('hidden');
+
+            renderScheduleModalDetails(meal);
+            openModal('scheduleModal');
+        }
+
+        function renderScheduleModalDetails(meal) {
+            const ingList = document.getElementById('schedIngredientsList');
+            const ings = meal.ingredients || [];
+            ingList.innerHTML = ings.length
+                ? ings.map(i => `<li class="flex items-start gap-2"><span class="text-emerald-500 mt-0.5">•</span><span><strong class="text-slate-800">${escapeHtml(i.qty)}</strong> ${escapeHtml(i.name)}</span></li>`).join('')
+                : '<li class="text-slate-400 italic">No ingredients added yet.</li>';
+
+            const notesSection = document.getElementById('schedNotesSection');
+            if (meal.notes && meal.notes.trim()) {
+                notesSection.classList.remove('hidden');
+                document.getElementById('schedNotesText').textContent = meal.notes;
+            } else {
+                notesSection.classList.add('hidden');
+            }
+        }
+
+        // Slot Picker Modal ("+" button on calendar)
+        function openSlotPicker(date, slot) {
+            state.activeSlotPicker = { date, slot };
+            document.getElementById('slotPickerSubtitle').textContent = `${slot} on ${parseDateISO(date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`;
+            document.getElementById('slotPickerSearch').value = '';
+            renderSlotPickerList('');
+            openModal('slotPickerModal');
+        }
+
+        function renderSlotPickerList(query) {
+            const list = document.getElementById('slotPickerList');
+            const meals = getFilteredMeals(query, 'All');
+            list.innerHTML = meals.map(m => {
+                const style = SLOT_STYLES[m.category] || SLOT_STYLES.Dinner;
+                return `
+                    <button data-pick-meal="${m.id}" class="w-full text-left p-3 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 flex items-center justify-between gap-2 transition">
+                        <div class="min-w-0">
+                            <p class="text-xs font-bold text-slate-800 truncate">${escapeHtml(m.title)}</p>
+                            <p class="text-[11px] text-slate-500">${(m.ingredients || []).length} ingredients • Used ${m.timesUsed || 0}×</p>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${style.badge}">${escapeHtml(m.category)}</span>
+                    </button>
+                `;
+            }).join('');
+
+            list.querySelectorAll('[data-pick-meal]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    if (state.activeSlotPicker) {
+                        scheduleMeal(btn.dataset.pickMeal, state.activeSlotPicker.date, state.activeSlotPicker.slot);
+                        closeModal('slotPickerModal');
+                    }
+                });
+            });
+        }
+
+        // Meal Add/Edit Form Modal
+        let selectedFormTags = new Set();
+
+        function openMealForm(mealId = null) {
+            const isEdit = Boolean(mealId);
+            document.getElementById('mealFormTitle').textContent = isEdit ? 'Edit Meal Idea' : 'Add New Meal Idea';
+            document.getElementById('deleteMealFromDbBtn').classList.toggle('hidden', !isEdit);
+            const container = document.getElementById('ingredientRowsContainer');
+            container.innerHTML = '';
+
+            if (isEdit) {
+                const meal = state.meals.find(m => m.id === mealId);
+                if (!meal) return;
+                document.getElementById('editMealId').value = meal.id;
+                document.getElementById('mealTitleInput').value = meal.title;
+                document.getElementById('mealCategorySelect').value = meal.category || 'Dinner';
+                document.getElementById('mealTimeInput').value = meal.prepTime || '';
+                document.getElementById('mealNotesInput').value = meal.notes || '';
+                selectedFormTags = new Set(meal.tags || []);
+                (meal.ingredients || []).forEach(i => addIngredientRow(i.qty, i.name));
+                if ((meal.ingredients || []).length === 0) addIngredientRow('', '');
+            } else {
+                document.getElementById('editMealId').value = '';
+                document.getElementById('mealTitleInput').value = '';
+                document.getElementById('mealCategorySelect').value = 'Dinner';
+                document.getElementById('mealTimeInput').value = '';
+                document.getElementById('mealNotesInput').value = '';
+                selectedFormTags = new Set(['Dinner', 'Dairy-Free', 'High-Protein']);
+                addIngredientRow('', '');
+            }
+
+            renderFormTags();
+            openModal('mealFormModal');
+        }
+
+        function renderFormTags() {
+            const container = document.getElementById('mealTagsSelector');
+            container.innerHTML = ALL_TAGS.map(tag => {
+                const active = selectedFormTags.has(tag);
+                return `<button type="button" data-form-tag="${escapeHtml(tag)}" class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${
+                    active ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                }">${escapeHtml(tag)}</button>`;
+            }).join('');
+
+            container.querySelectorAll('button').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const t = btn.dataset.formTag;
+                    if (selectedFormTags.has(t)) selectedFormTags.delete(t);
+                    else selectedFormTags.add(t);
+                    renderFormTags();
+                });
+            });
+        }
+
+        function addIngredientRow(qty = '', name = '') {
+            const container = document.getElementById('ingredientRowsContainer');
+            const row = document.createElement('div');
+            row.className = 'flex items-center gap-2 ingredient-row';
+            row.innerHTML = `
+                <input type="text" placeholder="Qty (e.g. 1 lb)" value="${escapeHtml(qty)}" class="ing-qty w-28 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
+                <input type="text" placeholder="Ingredient name" value="${escapeHtml(name)}" class="ing-name flex-1 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
+                <button type="button" class="remove-ing-btn p-1.5 text-slate-400 hover:text-rose-600 rounded-lg transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            `;
+            row.querySelector('.remove-ing-btn').addEventListener('click', () => row.remove());
+            container.appendChild(row);
+        }
+
+        // ==========================================
+        // GROCERY LIST GENERATOR
+        // ==========================================
+        function getScheduleEntriesForScope(scope) {
+            if (scope === 'all') return state.schedule;
+            if (scope === 'week') {
+                const isoSet = new Set(getWeekDates(state.currentDate).map(formatDateISO));
+                return state.schedule.filter(s => isoSet.has(s.date));
+            }
+            if (scope === 'month') {
+                const { monthIndex, year } = getMonthDates(state.currentDate);
+                return state.schedule.filter(s => {
+                    const dt = parseDateISO(s.date);
+                    return dt.getMonth() === monthIndex && dt.getFullYear() === year;
+                });
+            }
+            return [];
+        }
+
+        function buildGroceryItems(scope) {
+            const entries = getScheduleEntriesForScope(scope);
+            const map = new Map();
+            entries.forEach(entry => {
+                const meal = state.meals.find(m => m.id === entry.mealId);
+                if (!meal || !meal.ingredients) return;
+                meal.ingredients.forEach(ing => {
+                    const key = ing.name.trim().toLowerCase();
+                    if (!key) return;
+                    if (!map.has(key)) {
+                        map.set(key, { name: ing.name.trim(), qtys: [], count: 0 });
+                    }
+                    const item = map.get(key);
+                    if (ing.qty && ing.qty.trim()) item.qtys.push(ing.qty.trim());
+                    item.count++;
+                });
+            });
+            return Array.from(map.entries()).map(([key, val]) => ({
+                key,
+                name: val.name,
+                qtyLabel: val.qtys.join(' + '),
+                count: val.count
+            })).sort((a, b) => a.name.localeCompare(b.name));
+        }
+
+        function renderGroceryList() {
+            const scope = document.getElementById('groceryScopeSelect').value;
+            const items = buildGroceryItems(scope);
+            const content = document.getElementById('groceryListContent');
+            document.getElementById('groceryDateRangeLabel').textContent = `${items.length} unique ingredient${items.length === 1 ? '' : 's'} aggregated`;
+
+            if (items.length === 0) {
+                content.innerHTML = `<div class="text-center py-10 text-xs text-slate-500">No meals scheduled for this period yet. Add meals to generate a grocery list!</div>`;
+                return;
+            }
+
+            content.innerHTML = items.map(item => {
+                const checked = Boolean(state.checkedGroceries[item.key]);
+                return `
+                    <label class="flex items-center gap-3 p-2.5 rounded-xl border ${checked ? 'bg-slate-50 border-slate-100 opacity-60' : 'bg-white border-slate-200 hover:border-emerald-300'} cursor-pointer transition">
+                        <input type="checkbox" data-grocery-key="${escapeHtml(item.key)}" ${checked ? 'checked' : ''} class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300">
+                        <div class="flex-1 min-w-0">
+                            <p class="text-xs font-semibold ${checked ? 'line-through text-slate-400' : 'text-slate-800'}">${escapeHtml(item.name)}</p>
+                            ${item.qtyLabel ? `<p class="text-[11px] text-slate-500">${escapeHtml(item.qtyLabel)}</p>` : ''}
+                        </div>
+                        ${item.count > 1 ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">×${item.count}</span>` : ''}
+                    </label>
+                `;
+            }).join('');
+
+            content.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+                cb.addEventListener('change', () => {
+                    const k = cb.dataset.groceryKey;
+                    if (cb.checked) state.checkedGroceries[k] = true;
+                    else delete state.checkedGroceries[k];
+                    saveState();
+                    renderGroceryList();
+                });
+            });
+        }
+
+        // ==========================================
+        // iOS CALENDAR (.ics) EXPORT
+        // ==========================================
+        function openExportIcsModal() {
+            const weekEntries = getScheduleEntriesForScope('week');
+            const monthEntries = getScheduleEntriesForScope('month');
+            const allEntries = state.schedule;
+
+            const wDates = getWeekDates(state.currentDate);
+            document.getElementById('icsWeekHint').textContent = `${wDates[0].toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${wDates[6].toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+            document.getElementById('icsWeekCount').textContent = `${weekEntries.length} meal${weekEntries.length === 1 ? '' : 's'}`;
+
+            const dt = parseDateISO(state.currentDate);
+            document.getElementById('icsMonthHint').textContent = dt.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+            document.getElementById('icsMonthCount').textContent = `${monthEntries.length} meal${monthEntries.length === 1 ? '' : 's'}`;
+
+            document.getElementById('icsAllCount').textContent = `${allEntries.length} meal${allEntries.length === 1 ? '' : 's'}`;
+            openModal('exportIcsModal');
+        }
+
+        function escapeIcsText(text) {
+            return String(text || '')
+                .replace(/\\/g, '\\\\')
+                .replace(/;/g, '\\;')
+                .replace(/,/g, '\\,')
+                .replace(/\n/g, '\\n');
+        }
+
+        function formatIcsLocalDateTime(dateISO, hour, min) {
+            const [y, m, d] = dateISO.split('-');
+            const hh = String(hour).padStart(2, '0');
+            const mm = String(min).padStart(2, '0');
+            return `${y}${m}${d}T${hh}${mm}00`;
+        }
+
+        function generateAndDownloadIcs(scope) {
+            const entries = getScheduleEntriesForScope(scope);
+            if (entries.length === 0) {
+                showToast('No meals scheduled in the selected range.', 'error');
+                return;
+            }
+
+            const nowStamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+            const lines = [
+                'BEGIN:VCALENDAR',
+                'VERSION:2.0',
+                'PRODID:-//HarvestPlan//Interactive Meal Planner//EN',
+                'CALSCALE:GREGORIAN',
+                'METHOD:PUBLISH',
+                'X-WR-CALNAME:Meal Plan'
+            ];
+
+            entries.forEach(entry => {
+                const meal = state.meals.find(m => m.id === entry.mealId);
+                if (!meal) return;
+                const times = SLOT_TIMES[entry.slot] || SLOT_TIMES.Dinner;
+                const dtStart = formatIcsLocalDateTime(entry.date, times.startHour, times.startMin);
+                const dtEnd = formatIcsLocalDateTime(entry.date, times.endHour, times.endMin);
+
+                const ingLines = (meal.ingredients || []).map(i => `• ${i.qty ? i.qty + ' ' : ''}${i.name}`);
+                let description = '';
+                if (ingLines.length) {
+                    description += `INGREDIENTS:\n${ingLines.join('\n')}`;
+                }
+                if (meal.notes && meal.notes.trim()) {
+                    description += (description ? '\n\n' : '') + `NOTES:\n${meal.notes.trim()}`;
+                }
+
+                lines.push('BEGIN:VEVENT');
+                lines.push(`UID:${entry.id}@harvestplan.local`);
+                lines.push(`DTSTAMP:${nowStamp}`);
+                lines.push(`DTSTART:${dtStart}`);
+                lines.push(`DTEND:${dtEnd}`);
+                lines.push(`SUMMARY:${escapeIcsText(`${entry.slot}: ${meal.title}`)}`);
+                if (description) {
+                    lines.push(`DESCRIPTION:${escapeIcsText(description)}`);
+                }
+                lines.push('END:VEVENT');
+            });
+
+            lines.push('END:VCALENDAR');
+            const icsContent = lines.join('\r\n');
+            const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `meal-plan-${scope}-${state.currentDate}.ics`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+
+            closeModal('exportIcsModal');
+            showToast(`Exported ${entries.length} meal${entries.length === 1 ? '' : 's'} to .ics file!`);
+        }
+
+        // ==========================================
+        // EVENT BINDINGS
+        // ==========================================
+        function initEvents() {
+            // View toggle
+            document.getElementById('weekViewBtn').addEventListener('click', () => {
+                state.viewMode = 'week';
+                saveState();
+                renderAll();
+            });
+            document.getElementById('monthViewBtn').addEventListener('click', () => {
+                state.viewMode = 'month';
+                saveState();
+                renderAll();
+            });
+
+            // Navigation
+            document.getElementById('prevPeriodBtn').addEventListener('click', () => {
+                const dt = parseDateISO(state.currentDate);
+                if (state.viewMode === 'week') dt.setDate(dt.getDate() - 7);
+                else dt.setMonth(dt.getMonth() - 1);
+                state.currentDate = formatDateISO(dt);
+                renderCalendar();
+            });
+            document.getElementById('nextPeriodBtn').addEventListener('click', () => {
+                const dt = parseDateISO(state.currentDate);
+                if (state.viewMode === 'week') dt.setDate(dt.getDate() + 7);
+                else dt.setMonth(dt.getMonth() + 1);
+                state.currentDate = formatDateISO(dt);
+                renderCalendar();
+            });
+            document.getElementById('todayBtn').addEventListener('click', () => {
+                state.currentDate = formatDateISO(new Date());
+                renderCalendar();
+            });
+
+            // Mobile sidebar
+            const sidebar = document.getElementById('mealSidebar');
+            const backdrop = document.getElementById('sidebarBackdrop');
+            const toggleSidebar = (open) => {
+                if (open) {
+                    sidebar.classList.remove('-translate-x-full');
+                    backdrop.classList.remove('hidden');
+                } else {
+                    sidebar.classList.add('-translate-x-full');
+                    backdrop.classList.add('hidden');
+                }
+            };
+            document.getElementById('toggleSidebarBtn').addEventListener('click', () => toggleSidebar(true));
+            document.getElementById('closeSidebarBtn').addEventListener('click', () => toggleSidebar(false));
+            backdrop.addEventListener('click', () => toggleSidebar(false));
+
+            // Database search
+            document.getElementById('dbSearchInput').addEventListener('input', e => {
+                state.searchQuery = e.target.value;
+                renderMealDatabase();
+            });
+
+            // New Meal button
+            document.getElementById('addNewMealBtn').addEventListener('click', () => openMealForm(null));
+            document.getElementById('addIngredientRowBtn').addEventListener('click', () => addIngredientRow('', ''));
+
+            // Meal Form Submit
+            document.getElementById('mealForm').addEventListener('submit', e => {
+                e.preventDefault();
+                const editId = document.getElementById('editMealId').value;
+                const title = document.getElementById('mealTitleInput').value.trim();
+                const category = document.getElementById('mealCategorySelect').value;
+                const prepTime = document.getElementById('mealTimeInput').value.trim();
+                const notes = document.getElementById('mealNotesInput').value.trim();
+
+                const ingredients = [];
+                document.querySelectorAll('#ingredientRowsContainer .ingredient-row').forEach(row => {
+                    const qty = row.querySelector('.ing-qty').value.trim();
+                    const name = row.querySelector('.ing-name').value.trim();
+                    if (name) ingredients.push({ qty, name });
+                });
+
+                const tags = Array.from(selectedFormTags);
+                if (!tags.includes(category)) tags.unshift(category);
+
+                if (editId) {
+                    const meal = state.meals.find(m => m.id === editId);
+                    if (meal) {
+                        meal.title = title;
+                        meal.category = category;
+                        meal.prepTime = prepTime;
+                        meal.notes = notes;
+                        meal.ingredients = ingredients;
+                        meal.tags = tags;
+                    }
+                    showToast(`Updated "${title}"`);
+                } else {
+                    const newMeal = {
+                        id: 'meal_' + Date.now(),
+                        title,
+                        category,
+                        prepTime,
+                        tags,
+                        timesUsed: 0,
+                        lastUsed: null,
+                        ingredients,
+                        notes
+                    };
+                    state.meals.unshift(newMeal);
+                    showToast(`Added "${title}" to database`);
+                }
+
+                saveState();
+                renderMealDatabase();
+                renderCalendar();
+                closeModal('mealFormModal');
+            });
+
+            // Delete meal from DB
+            document.getElementById('deleteMealFromDbBtn').addEventListener('click', () => {
+                const editId = document.getElementById('editMealId').value;
+                if (!editId) return;
+                state.meals = state.meals.filter(m => m.id !== editId);
+                state.schedule = state.schedule.filter(s => s.mealId !== editId);
+                saveState();
+                renderMealDatabase();
+                renderCalendar();
+                closeModal('mealFormModal');
+                showToast('Deleted meal from database', 'info');
+            });
+
+            // Schedule Modal buttons
+            document.getElementById('schedSaveBtn').addEventListener('click', () => {
+                const mealId = document.getElementById('schedMealId').value;
+                const entryId = document.getElementById('schedEntryId').value;
+                const date = document.getElementById('schedDateInput').value;
+                const slot = document.getElementById('schedSlotSelect').value;
+                if (!date) return;
+
+                if (entryId) {
+                    moveScheduledEntry(entryId, date, slot);
+                } else {
+                    scheduleMeal(mealId, date, slot);
+                }
+                closeModal('scheduleModal');
+            });
+
+            document.getElementById('schedRemoveBtn').addEventListener('click', () => {
+                const entryId = document.getElementById('schedEntryId').value;
+                if (entryId) {
+                    removeScheduledEntry(entryId);
+                    closeModal('scheduleModal');
+                }
+            });
+
+            document.getElementById('schedEditRecipeBtn').addEventListener('click', () => {
+                const mealId = document.getElementById('schedMealId').value;
+                closeModal('scheduleModal');
+                openMealForm(mealId);
+            });
+
+            document.getElementById('schedDuplicateBtn').addEventListener('click', () => {
+                const mealId = document.getElementById('schedMealId').value;
+                const orig = state.meals.find(m => m.id === mealId);
+                if (!orig) return;
+                const copy = {
+                    ...JSON.parse(JSON.stringify(orig)),
+                    id: 'meal_' + Date.now(),
+                    title: orig.title + ' (Copy)',
+                    timesUsed: 0,
+                    lastUsed: null
+                };
+                state.meals.unshift(copy);
+                saveState();
+                renderMealDatabase();
+                closeModal('scheduleModal');
+                showToast('Duplicated meal in database');
+            });
+
+            // Slot Picker search
+            document.getElementById('slotPickerSearch').addEventListener('input', e => {
+                renderSlotPickerList(e.target.value);
+            });
+
+            // Grocery List Modal
+            document.getElementById('groceryListBtn').addEventListener('click', () => {
+                document.getElementById('groceryScopeSelect').value = state.viewMode === 'month' ? 'month' : 'week';
+                renderGroceryList();
+                openModal('groceryModal');
+            });
+            document.getElementById('groceryScopeSelect').addEventListener('change', renderGroceryList);
+            document.getElementById('uncheckAllGroceryBtn').addEventListener('click', () => {
+                state.checkedGroceries = {};
+                saveState();
+                renderGroceryList();
+            });
+            document.getElementById('copyGroceryBtn').addEventListener('click', () => {
+                const scope = document.getElementById('groceryScopeSelect').value;
+                const items = buildGroceryItems(scope);
+                const text = items.map(i => `${state.checkedGroceries[i.key] ? '[x]' : '[ ]'} ${i.qtyLabel ? i.qtyLabel + ' ' : ''}${i.name}`).join('\n');
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                showToast('Grocery list copied to clipboard!');
+            });
+
+            // iOS Calendar (.ics) Export
+            document.getElementById('exportIcsBtn').addEventListener('click', openExportIcsModal);
+            document.getElementById('downloadIcsConfirmBtn').addEventListener('click', () => {
+                const scope = document.querySelector('input[name="icsScope"]:checked')?.value || 'week';
+                generateAndDownloadIcs(scope);
+            });
+
+            // Settings & Backup
+            document.getElementById('settingsBtn').addEventListener('click', () => openModal('settingsModal'));
+            document.getElementById('exportJsonBtn').addEventListener('click', () => {
+                const data = JSON.stringify({ meals: state.meals, schedule: state.schedule, checkedGroceries: state.checkedGroceries }, null, 2);
+                const blob = new Blob([data], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `harvestplan-backup-${formatDateISO(new Date())}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+                showToast('JSON backup downloaded');
+            });
+
+            document.getElementById('importJsonInput').addEventListener('change', e => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = ev => {
+                    try {
+                        const parsed = JSON.parse(ev.target.result);
+                        if (Array.isArray(parsed.meals) && Array.isArray(parsed.schedule)) {
+                            state.meals = parsed.meals;
+                            state.schedule = parsed.schedule;
+                            state.checkedGroceries = parsed.checkedGroceries || {};
+                            saveState();
+                            renderAll();
+                            closeModal('settingsModal');
+                            showToast('Backup restored successfully!');
+                        } else {
+                            showToast('Invalid backup file format.', 'error');
+                        }
+                    } catch (err) {
+                        showToast('Could not parse JSON file.', 'error');
+                    }
+                };
+                reader.readAsText(file);
+            });
+
+            document.getElementById('resetDemoDataBtn').addEventListener('click', () => {
+                state.meals = getStarterMeals();
+                state.schedule = getStarterSchedule();
+                state.checkedGroceries = {};
+                saveState();
+                renderAll();
+                closeModal('settingsModal');
+                showToast('Reset to starter meal database', 'info');
+            });
+
+            // Close modal buttons & backdrops
+            document.querySelectorAll('[data-close-modal]').forEach(btn => {
+                btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+            });
+            document.querySelectorAll('.modal-backdrop').forEach(modal => {
+                modal.addEventListener('click', e => {
+                    if (e.target === modal) closeModal(modal.id);
+                });
+            });
+        }
+
+        // ==========================================
+        // BOOTSTRAP
+        // ==========================================
+        window.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            initEvents();
+            renderAll();
+        });
+    </script>
+</body>
+</html>
